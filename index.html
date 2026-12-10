@@ -1,0 +1,1769 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <!-- ▼ この1行を追加するとGoogleなどの検索結果に出なくなります -->
+  <meta name="robots" content="noindex, nofollow">
+  <title>246 KYOTO LIVE! セッティング図 作成＆書き出し</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF for Direct A4 PDF Download -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <!-- Google Fonts (Noto Sans JP & Inter) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@700;800;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+
+  <style>
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      background-color: #cbd5e1;
+      color: #111111;
+      margin: 0;
+      padding: 0;
+      overscroll-behavior-y: contain;
+    }
+
+    /* =========================================================================
+       1. VIEWPORT & A4 PREVIEW CONTAINER (794px x 1123px)
+       ========================================================================= */
+    #sheet-viewport {
+      width: 100%;
+      overflow-x: hidden;
+      padding: 16px 0 96px 0;
+      position: relative;
+    }
+
+    #sheet-scaler {
+      width: 794px;
+      height: 1123px;
+      margin: 0 auto;
+      transform-origin: top left;
+      position: relative;
+    }
+
+    #sheet-canvas {
+      width: 794px;
+      height: 1123px;
+      background-color: #ffffff;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+      padding: 28px; /* 56px at 2x export scale */
+      position: relative;
+      overflow: hidden;
+      color: #111111;
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+    }
+
+    /* =========================================================================
+       2. FORM INPUTS & CIRCLE SELECTION UI
+       ========================================================================= */
+    .sheet-input {
+      display: block;
+      width: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      color: #000000;
+      margin: 0;
+    }
+    .sheet-input:focus {
+      background-color: rgba(37, 99, 235, 0.08);
+    }
+
+    .sheet-textarea {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: transparent;
+      border: none;
+      outline: none;
+      resize: none;
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      color: #000000;
+      line-height: 19px;
+      padding: 6px 8px;
+      margin: 0;
+    }
+    .sheet-textarea:focus {
+      background-color: rgba(37, 99, 235, 0.08);
+    }
+
+    .circle-option {
+      position: relative;
+      display: inline-block;
+      cursor: pointer;
+      user-select: none;
+      font-weight: 700;
+      padding: 0 6px;
+      height: 22px;
+      line-height: 22px;
+      text-align: center;
+      vertical-align: middle;
+    }
+    .circle-option:hover {
+      background-color: rgba(220, 38, 38, 0.08);
+      border-radius: 9999px;
+    }
+    .circle-ring {
+      position: absolute;
+      left: -3px;
+      right: -3px;
+      top: -2px;
+      bottom: -2px;
+      border: 2px solid #dc2626;
+      border-radius: 9999px;
+      pointer-events: none;
+      display: none;
+    }
+    .circle-option.is-selected .circle-ring {
+      display: block;
+    }
+
+    /* =========================================================================
+       3. STAGE DIAGRAM & DRAGGABLE TOKENS
+       ========================================================================= */
+    #stage-box {
+      position: relative;
+      width: 738px;
+      height: 408px;
+      border: 2px solid #111111;
+      background-color: #ffffff;
+      touch-action: none;
+      overflow: hidden;
+    }
+
+    .stage-grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(0, 0, 0, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(0, 0, 0, 0.04) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+
+    .gear-box {
+      position: absolute;
+      border: 2px solid #111111;
+      background-color: #fafafa;
+      color: #111111;
+      text-align: center;
+      user-select: none;
+      z-index: 10;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .gear-box.is-unused {
+      background-color: #e5e7eb;
+      border-color: #737373;
+      color: #525252;
+    }
+
+    .stage-token {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      height: 28px;
+      padding: 0 11px;
+      border-radius: 9999px;
+      font-weight: 800;
+      font-size: 12.5px;
+      white-space: nowrap;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      z-index: 25;
+      border: 2px solid #111111;
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
+    }
+    .stage-token:active {
+      cursor: grabbing;
+      z-index: 40;
+    }
+    .stage-token.is-active {
+      outline: 2px dashed #2563eb;
+      outline-offset: 2px;
+      z-index: 35;
+    }
+
+    .token-del-btn {
+      position: absolute;
+      top: -9px;
+      right: -9px;
+      width: 19px;
+      height: 19px;
+      line-height: 16px;
+      border-radius: 9999px;
+      background-color: #ef4444;
+      color: #ffffff;
+      border: 1.5px solid #ffffff;
+      font-size: 12px;
+      font-weight: 900;
+      text-align: center;
+      display: none;
+      cursor: pointer;
+      padding: 0;
+    }
+    .stage-token.is-active .token-del-btn {
+      display: block;
+    }
+
+    .palette-chip {
+      touch-action: none;
+      user-select: none;
+      cursor: grab;
+      transition: transform 0.1s ease;
+    }
+    .palette-chip:active {
+      cursor: grabbing;
+      transform: scale(0.95);
+    }
+
+    #drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 9999;
+      transform: translate(-50%, -50%);
+      height: 30px;
+      padding: 0 13px;
+      border-radius: 9999px;
+      font-weight: 800;
+      font-size: 12.5px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+      border: 2px solid #111111;
+      display: none;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-blue-200">
+
+  <!-- Top Sticky Operation Toolbar -->
+  <header class="sticky top-0 z-50 bg-slate-900 text-white shadow-xl border-b border-slate-700">
+    <div class="max-w-5xl mx-auto px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span id="ui-badge-title" class="bg-red-600 text-white font-black text-xs px-2 py-0.5 rounded tracking-wider">246 KYOTO</span>
+        <h1 class="text-xs sm:text-sm font-bold tracking-tight">セッティング図 作成＆書き出し</h1>
+      </div>
+
+      <!-- Export & Action Buttons -->
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <button id="btn-export-png" type="button" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white shadow transition flex items-center gap-1 active:scale-95">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+          <span>画像(PNG)保存</span>
+        </button>
+        <button id="btn-export-pdf" type="button" class="px-3 py-1.5 text-xs font-bold rounded-lg bg-blue-600 hover:bg-blue-500 text-white shadow transition flex items-center gap-1 active:scale-95">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span>PDF保存</span>
+        </button>
+        <button id="btn-reset" type="button" class="px-2.5 py-1.5 text-xs font-bold rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 transition active:scale-95">
+          入力リセット
+        </button>
+      </div>
+    </div>
+
+    <!-- Draggable Block Palette (Populated dynamically from SHEET_CONFIG.palette) -->
+    <div class="bg-slate-800 border-t border-slate-700 px-3 py-2">
+      <div class="max-w-5xl mx-auto">
+        <div class="flex items-center justify-between mb-1.5">
+          <p class="text-[11px] text-slate-300 font-medium">
+            👇 ブロックをステージ図へ<strong class="text-amber-300">ドラッグ＆ドロップ</strong>（タップで追加・配置後タップで文字編集）
+          </p>
+          <span id="save-status" class="text-[11px] text-emerald-400 font-semibold shrink-0 ml-2">自動保存済み</span>
+        </div>
+        <div class="flex items-center gap-2 overflow-x-auto pb-0.5" id="palette-container"></div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Floating Drag Ghost -->
+  <div id="drag-ghost"></div>
+
+  <!-- Loading Overlay during Export -->
+  <div id="export-loading" class="fixed inset-0 z-50 hidden bg-slate-900/70 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl px-6 py-5 shadow-2xl flex flex-col items-center gap-3 max-w-xs w-full text-center">
+      <div class="w-9 h-9 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+      <p id="export-loading-text" class="text-sm font-black text-slate-900">書き出し中...</p>
+      <p class="text-xs text-slate-500">高解像度 Canvas (1588×2246px) を直接描画しています</p>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-box" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-full shadow-2xl border border-slate-700 whitespace-nowrap"></div>
+
+  <!-- Modal for Editing Label or Confirming Reset -->
+  <div id="modal-overlay" class="fixed inset-0 z-50 hidden bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-slate-200">
+      <h3 id="modal-title" class="text-base font-black text-slate-900 mb-1.5">ラベルを編集</h3>
+      <p id="modal-desc" class="text-xs text-slate-600 mb-3">表示する楽器名やマイク名を入力してください。</p>
+      <input id="modal-input" type="text" class="w-full border-2 border-slate-300 focus:border-blue-600 rounded-xl px-3 py-2 text-sm font-bold outline-none mb-4" placeholder="例：Cho(Gt) / Sax / Agt">
+      <div class="flex justify-end gap-2">
+        <button id="modal-cancel" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700">キャンセル</button>
+        <button id="modal-confirm" type="button" class="px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white">決定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main Viewport Wrapper -->
+  <main id="sheet-viewport">
+    <div id="sheet-scaler">
+      <!-- INTERACTIVE SHEET PREVIEW: 794px x 1123px (with 28px padding on all sides) -->
+      <div id="sheet-canvas">
+
+        <!-- 1. HEADER AREA (Width: 738px, Height: 60px) -->
+        <div style="position: relative; width: 738px; height: 60px; margin-bottom: 8px;">
+          <!-- Left-Top: Band Name -->
+          <div style="position: absolute; left: 0; top: 22px; width: 244px; height: 32px; border-bottom: 2px solid #111111;">
+            <span style="position: absolute; left: 0; top: 0; height: 30px; line-height: 30px; font-size: 13px; font-weight: 900;">バンド名</span>
+            <input type="text" id="field-band-name" class="sheet-input"
+              style="position: absolute; left: 56px; top: 0; width: 188px; height: 30px; line-height: 30px; font-size: 14.5px; font-weight: 900; padding: 0 4px;"
+              placeholder="バンド名を入力">
+          </div>
+
+          <!-- Center-Top: Studio Logo Title (Populated from SHEET_CONFIG) -->
+          <div style="position: absolute; left: 252px; top: 0; width: 234px; height: 54px; text-align: center;">
+            <div id="sheet-venue-sub" style="height: 16px; line-height: 16px; font-size: 11px; font-weight: 900; letter-spacing: 0.22em; color: #111111;">
+              音楽スタジオ 四条大宮
+            </div>
+            <div id="sheet-venue-main" style="height: 34px; line-height: 34px; font-size: 23px; font-weight: 900; letter-spacing: -0.02em; font-family: 'Inter', 'Noto Sans JP', sans-serif; color: #000000;">
+              246 KYOTO LIVE!
+            </div>
+          </div>
+
+          <!-- Right-Top: Performance Order & Duration -->
+          <div style="position: absolute; right: 0; top: 22px; width: 238px; height: 32px;">
+            <div style="position: absolute; left: 0; top: 0; width: 110px; height: 32px; border-bottom: 2px solid #111111;">
+              <span style="position: absolute; left: 0; top: 0; height: 30px; line-height: 30px; font-size: 12px; font-weight: 800;">出演順</span>
+              <input type="text" id="field-order" class="sheet-input"
+                style="position: absolute; left: 40px; top: 0; width: 70px; height: 30px; line-height: 30px; font-size: 13px; font-weight: 700; text-align: center; padding: 0 2px;"
+                placeholder="例: 3番目">
+            </div>
+            <div style="position: absolute; right: 0; top: 0; width: 120px; height: 32px; border-bottom: 2px solid #111111;">
+              <span style="position: absolute; left: 0; top: 0; height: 30px; line-height: 30px; font-size: 12px; font-weight: 800;">持ち時間</span>
+              <input type="text" id="field-duration" class="sheet-input"
+                style="position: absolute; left: 52px; top: 0; width: 68px; height: 30px; line-height: 30px; font-size: 13px; font-weight: 700; text-align: center; padding: 0 2px;"
+                placeholder="例: 30分">
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. STAGE DIAGRAM AREA (738px x 408px) -->
+        <div id="stage-box" class="stage-grid-bg" style="margin-bottom: 10px;">
+          <!-- Top Instruction Row inside Stage Box -->
+          <div style="position: absolute; left: 10px; top: 7px; right: 10px; height: 26px;">
+            <span style="position: absolute; left: 0; top: 0; height: 24px; line-height: 24px; font-size: 11px; font-weight: 800; color: #111111;">
+              使用機材に<span style="color: #dc2626; font-weight: 900;">○</span>をつけてください。要望（機材の移動・追加など）があれば記入してください。
+            </span>
+            <div style="position: absolute; right: 0; top: 0; width: 234px; height: 24px; border-bottom: 1.5px solid #111111;">
+              <input type="text" id="field-gear-request" class="sheet-input"
+                style="width: 234px; height: 23px; line-height: 23px; font-size: 11.5px; font-weight: 600; padding: 0 4px;"
+                placeholder="機材の移動・追加など">
+            </div>
+          </div>
+
+          <!-- Stage Left / Right Subtle Labels -->
+          <div style="position: absolute; left: 12px; top: 36px; height: 16px; line-height: 16px; font-size: 10px; font-weight: 800; color: #9ca3af; pointer-events: none; user-select: none;">下手 (L)</div>
+          <div style="position: absolute; right: 12px; top: 36px; height: 16px; line-height: 16px; font-size: 10px; font-weight: 800; color: #9ca3af; pointer-events: none; user-select: none;">上手 (R)</div>
+
+          <!-- Permanent Gear Boxes Layer (Populated dynamically from SHEET_CONFIG.gearBoxes) -->
+          <div id="gear-boxes-layer"></div>
+
+          <!-- 4 Floor Monitor Wedges at Stage Front -->
+          <div id="monitors-layer" style="pointer-events: none;"></div>
+
+          <div style="position: absolute; right: 10px; bottom: 2px; height: 12px; line-height: 12px; font-size: 9px; font-weight: 800; color: #9ca3af; pointer-events: none;">
+            ▲ 客席側 (FRONT)
+          </div>
+
+          <!-- Dropped Mic & Instrument Tokens Layer -->
+          <div id="tokens-layer" style="position: absolute; left: 0; top: 0; width: 738px; height: 408px; pointer-events: none;"></div>
+        </div>
+
+        <!-- 3. MIDDLE AREA: Left (Mic Legend) & Right (Bring-in Notes Box) (Height: 152px) -->
+        <div style="position: relative; width: 738px; height: 152px; margin-bottom: 10px;">
+          <!-- Left Side (Width 314px) -->
+          <div style="position: absolute; left: 0; top: 0; width: 314px; height: 152px;">
+            <div style="height: 22px; line-height: 22px; font-size: 12.5px; font-weight: 900; color: #111111;">
+              マイクを希望の位置にご記入下さい。
+            </div>
+
+            <!-- Illustration Box -->
+            <div style="position: relative; margin-top: 6px; width: 314px; height: 92px; border: 1.5px solid #d4d4d4; background-color: #fafafa; border-radius: 6px;">
+              <!-- Vo Legend -->
+              <div style="position: absolute; left: 20px; top: 12px; width: 120px; height: 68px;">
+                <div style="position: absolute; left: 0; top: 12px; width: 42px; height: 42px; border-radius: 9999px; background-color: #fee2e2; border: 2px solid #991b1b; display: inline-flex; align-items: center; justify-content: center;">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="#991b1b"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+                </div>
+                <div style="position: absolute; left: 50px; top: 14px; height: 20px; line-height: 20px; font-size: 16px; font-weight: 900; color: #991b1b;">Vo</div>
+                <div style="position: absolute; left: 50px; top: 36px; height: 16px; line-height: 16px; font-size: 11px; font-weight: 700; color: #404040;">ボーカル</div>
+              </div>
+
+              <!-- Vertical Divider -->
+              <div style="position: absolute; left: 156px; top: 16px; width: 1px; height: 60px; background-color: #d4d4d4;"></div>
+
+              <!-- Cho Legend -->
+              <div style="position: absolute; left: 172px; top: 12px; width: 124px; height: 68px;">
+                <div style="position: absolute; left: 0; top: 12px; width: 42px; height: 42px; border-radius: 9999px; background-color: #dbeafe; border: 2px solid #1e40af; display: inline-flex; align-items: center; justify-content: center;">
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="#1e40af"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>
+                </div>
+                <div style="position: absolute; left: 50px; top: 14px; height: 20px; line-height: 20px; font-size: 16px; font-weight: 900; color: #1e40af;">Cho</div>
+                <div style="position: absolute; left: 50px; top: 36px; height: 16px; line-height: 16px; font-size: 11px; font-weight: 700; color: #404040;">コーラス</div>
+              </div>
+            </div>
+
+            <div style="margin-top: 6px; height: 26px; line-height: 13px; font-size: 10px; font-weight: 500; color: #525252;">
+              ※上部のパレットからステージ図へブロックを配置し、タップで位置や名前を調整できます。
+            </div>
+          </div>
+
+          <!-- Right Side (Width 410px): Bring-in Equipment & Notes Box -->
+          <div style="position: absolute; right: 0; top: 0; width: 410px; height: 152px; border: 2px solid #111111; background-color: #ffffff;">
+            <div style="width: 406px; height: 26px; line-height: 26px; padding: 0 10px; background-color: #f5f5f5; border-bottom: 1.5px solid #111111; font-size: 12px; font-weight: 900; letter-spacing: 0.05em;">
+              持ち込み機材・その他備考
+            </div>
+            <div style="width: 406px; height: 122px;">
+              <textarea id="field-notes" class="sheet-textarea" style="font-size: 12px;"
+                placeholder="例：同期音源（iPad）使用のためステレオDI希望、スネア・ペダル持ち込み、MC中のリバーブ希望など"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. BOTTOM AREA: SET LIST & LIGHTING (2 COLUMNS, Height: 418px) -->
+        <div style="position: relative; width: 738px; height: 418px; border: 2px solid #111111; background-color: #ffffff;">
+          <!-- Left Column -->
+          <div style="position: absolute; left: 0; top: 0; width: 367px; height: 414px; border-right: 2px solid #111111;">
+            <div style="position: relative; width: 365px; height: 36px; background-color: #f5f5f5; border-bottom: 1.5px solid #111111;">
+              <div style="position: absolute; left: 0; top: 0; width: 217px; height: 35px; line-height: 35px; padding-left: 10px; border-right: 1px solid #a3a3a3; font-size: 15px; font-weight: 900; letter-spacing: 0.12em; font-family: 'Inter', 'Noto Sans JP', sans-serif;">
+                SET LIST
+              </div>
+              <div style="position: absolute; left: 217px; top: 4px; width: 148px; height: 28px; text-align: center;">
+                <div style="height: 15px; line-height: 15px; font-size: 11px; font-weight: 900;">照明の希望</div>
+                <div style="height: 12px; line-height: 12px; font-size: 9px; font-weight: 600; color: #404040;">（色・速さなどあれば）</div>
+              </div>
+            </div>
+            <div id="setlist-col-left" style="position: relative; width: 365px; height: 378px;"></div>
+          </div>
+
+          <!-- Right Column -->
+          <div style="position: absolute; left: 367px; top: 0; width: 367px; height: 414px;">
+            <div style="position: relative; width: 367px; height: 36px; background-color: #f5f5f5; border-bottom: 1.5px solid #111111;">
+              <div style="position: absolute; left: 0; top: 0; width: 217px; height: 35px; line-height: 35px; padding-left: 10px; border-right: 1px solid #a3a3a3; font-size: 15px; font-weight: 900; letter-spacing: 0.12em; font-family: 'Inter', 'Noto Sans JP', sans-serif;">
+                SET LIST
+              </div>
+              <div style="position: absolute; left: 217px; top: 4px; width: 150px; height: 28px; text-align: center;">
+                <div style="height: 15px; line-height: 15px; font-size: 11px; font-weight: 900;">照明の希望</div>
+                <div style="height: 12px; line-height: 12px; font-size: 9px; font-weight: 600; color: #404040;">（色・速さなどあれば）</div>
+              </div>
+            </div>
+            <div id="setlist-col-right" style="position: relative; width: 367px; height: 378px;"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <script>
+    /**
+     * =========================================================================
+     * 0. SHEET_CONFIG (引き継ぎ・カスタマイズ時はここだけを編集すればOK)
+     * =========================================================================
+     * - ライブハウス名・常設機材・パレット項目・曲数を1箇所に集約しています。
+     * - 変更すると画面プレビュー・選択機能・PNG/PDF書き出しのすべてに自動反映されます。
+     */
+    const SHEET_CONFIG = {
+      venueBadge: '246 KYOTO',
+      venueSubTitle: '音楽スタジオ 四条大宮',
+      venueMainTitle: '246 KYOTO LIVE!',
+      storageKey: 'kyoto246_setting_sheet_v6',
+      songCount: 10, // セットリストの曲数（左右2列均等割り）
+
+      // ステージ上のフロアモニターX座標（738px基準）
+      monitorPositionsX: [78, 244, 412, 578],
+
+      // 常設機材ボックス定義（layout: 'horizontal' は横並び、'vertical' は縦並び）
+      gearBoxes: [
+        {
+          id: 'dr',
+          title: 'Dr',
+          x: 282, y: 44, w: 174, h: 92,
+          layout: 'horizontal',
+          fontSize: 11.5,
+          options: [
+            { label: '1タム', rx: 44, ry: 21 },
+            { label: '2タム', rx: 44, ry: 21 },
+            { label: 'なし', rx: 34, ry: 21, isNone: true }
+          ]
+        },
+        {
+          id: 'ba',
+          title: 'Ba',
+          x: 14, y: 94, w: 114, h: 98,
+          layout: 'horizontal',
+          fontSize: 12,
+          options: [
+            { label: 'Hartke', rx: 52, ry: 22 },
+            { label: 'なし', rx: 34, ry: 22, isNone: true }
+          ]
+        },
+        {
+          id: 'gt_l',
+          title: 'Gt',
+          x: 144, y: 110, w: 132, h: 124,
+          layout: 'vertical',
+          fontSize: 11.5,
+          options: [
+            { label: 'Roland JC', rx: 74, ry: 21 },
+            { label: 'Marshall JCM', rx: 92, ry: 21 },
+            { label: 'なし', rx: 34, ry: 21, isNone: true }
+          ]
+        },
+        {
+          id: 'gt_r',
+          title: 'Gt',
+          x: 462, y: 110, w: 132, h: 124,
+          layout: 'vertical',
+          fontSize: 11.5,
+          options: [
+            { label: 'Roland JC', rx: 74, ry: 21 },
+            { label: 'Marshall JCM', rx: 92, ry: 21 },
+            { label: 'なし', rx: 34, ry: 21, isNone: true }
+          ]
+        },
+        {
+          id: 'key',
+          title: 'Key',
+          x: 610, y: 94, w: 114, h: 98,
+          layout: 'horizontal',
+          fontSize: 12,
+          options: [
+            { label: '有り', rx: 38, ry: 22 },
+            { label: '無し', rx: 38, ry: 22, isNone: true }
+          ]
+        }
+      ],
+
+      // 上部パレットのドラッグ＆ドロップブロック定義
+      // iconType: 'mic' | 'keyboard' | 'laptop' | 'note'
+      palette: [
+        { type: 'vo', chipText: 'Vo', defaultLabel: 'Vo', bg: '#fee2e2', fg: '#991b1b', border: '#991b1b', iconType: 'mic' },
+        { type: 'cho', chipText: 'Cho', defaultLabel: 'Cho', bg: '#dbeafe', fg: '#1e40af', border: '#1e40af', iconType: 'mic' },
+        { type: 'vocho', chipText: 'Vo & Cho', defaultLabel: 'Vo & Cho', bg: '#f3e8ff', fg: '#6b21a8', border: '#6b21a8', iconType: 'mic' },
+        { type: 'key', chipText: 'Key (追加)', defaultLabel: 'Key (追加)', bg: '#dcfce7', fg: '#166534', border: '#166534', iconType: 'keyboard' },
+        { type: 'sync', chipText: '同期 (PC/SP)', defaultLabel: '同期 (PC/SP)', bg: '#ffedd5', fg: '#9a3412', border: '#9a3412', iconType: 'laptop' },
+        { type: 'custom', chipText: '＋自由楽器/メモ', defaultLabel: '自由楽器/メモ', bg: '#f1f5f9', fg: '#1e293b', border: '#334155', iconType: 'note', promptOnAdd: true }
+      ],
+
+      // 初期配置されているブロック
+      defaultTokens: [
+        { id: 'tok_default_vo', type: 'vo', label: 'Vo', xPct: 0.5, yPct: 0.77 }
+      ]
+    };
+
+    /**
+     * =========================================================================
+     * 1. ICON REGISTRY (HTML SVG & Canvas 2D ベクター共通定義)
+     * =========================================================================
+     */
+    const ICON_REGISTRY = {
+      mic: {
+        svg: '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5-3c0 2.76-2.24 5-5 5s-5-2.24-5-5H5c0 3.53 2.61 6.43 6 6.92V21h2v-3.08c3.39-.49 6-3.39 6-6.92h-2z"/></svg>',
+        drawCanvas(ctx) {
+          ctx.beginPath();
+          ctx.roundRect(9, 2, 6, 11, 3);
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.arc(12, 10.5, 5.5, 0, Math.PI, false);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(12, 16);
+          ctx.lineTo(12, 21);
+          ctx.moveTo(8.5, 21);
+          ctx.lineTo(15.5, 21);
+          ctx.stroke();
+        }
+      },
+      keyboard: {
+        svg: '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm-4 16H9v-5h1.25V9h3.5v5H15v5zm4 0h-2.5v-5H17.75V9H19v10zM5 9h1.25v5H7.5v5H5V9z"/></svg>',
+        drawCanvas(ctx) {
+          ctx.lineWidth = 2;
+          ctx.strokeRect(2.5, 5, 19, 14);
+          ctx.beginPath();
+          ctx.moveTo(8.8, 5);
+          ctx.lineTo(8.8, 19);
+          ctx.moveTo(15.2, 5);
+          ctx.lineTo(15.2, 19);
+          ctx.stroke();
+          ctx.fillRect(7.3, 5, 3, 8);
+          ctx.fillRect(13.7, 5, 3, 8);
+        }
+      },
+      laptop: {
+        svg: '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M20 18c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2H0v2h24v-2h-4zM4 6h16v10H4V6z"/></svg>',
+        drawCanvas(ctx) {
+          ctx.lineWidth = 2;
+          ctx.strokeRect(4, 4.5, 16, 11);
+          ctx.fillRect(1.5, 17, 21, 2.5);
+        }
+      },
+      note: {
+        svg: '<svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>',
+        drawCanvas(ctx) {
+          ctx.beginPath();
+          ctx.ellipse(9.5, 17.5, 3.8, 2.8, -0.25, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.lineWidth = 2.4;
+          ctx.beginPath();
+          ctx.moveTo(12.8, 17);
+          ctx.lineTo(12.8, 4.5);
+          ctx.lineTo(18.5, 6.2);
+          ctx.lineTo(18.5, 9.2);
+          ctx.lineTo(12.8, 7.5);
+          ctx.stroke();
+        }
+      }
+    };
+
+    function getPaletteDef(type) {
+      return SHEET_CONFIG.palette.find(p => p.type === type) || SHEET_CONFIG.palette[0];
+    }
+
+    function applyTokenStyle(el, type) {
+      const def = getPaletteDef(type);
+      el.style.backgroundColor = def.bg;
+      el.style.color = def.fg;
+      el.style.borderColor = def.border;
+    }
+
+    /**
+     * =========================================================================
+     * 2. STATE STORE (状態管理・LocalStorage永続化・初期化)
+     * =========================================================================
+     */
+    const Store = (function () {
+      function createDefaultState() {
+        const gear = {};
+        SHEET_CONFIG.gearBoxes.forEach(box => { gear[box.id] = ''; });
+
+        return {
+          bandName: '',
+          order: '',
+          duration: '',
+          gear,
+          gearRequest: '',
+          notes: '',
+          tokens: JSON.parse(JSON.stringify(SHEET_CONFIG.defaultTokens)),
+          setlist: Array.from({ length: SHEET_CONFIG.songCount }, () => ({ title: '', light: '' }))
+        };
+      }
+
+      let state = load();
+      let saveTimer = null;
+
+      function load() {
+        const base = createDefaultState();
+        try {
+          const raw = localStorage.getItem(SHEET_CONFIG.storageKey);
+          if (!raw) return base;
+          const parsed = JSON.parse(raw);
+          return {
+            ...base,
+            ...parsed,
+            gear: { ...base.gear, ...(parsed.gear || {}) },
+            setlist: Array.from({ length: SHEET_CONFIG.songCount }, (_, i) => ({
+              title: parsed.setlist?.[i]?.title || '',
+              light: parsed.setlist?.[i]?.light || ''
+            }))
+          };
+        } catch (e) {
+          return base;
+        }
+      }
+
+      function save() {
+        const statusEl = document.getElementById('save-status');
+        if (statusEl) {
+          statusEl.textContent = '保存中...';
+          statusEl.className = 'text-[11px] text-amber-300 font-semibold shrink-0 ml-2';
+        }
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => {
+          try {
+            localStorage.setItem(SHEET_CONFIG.storageKey, JSON.stringify(state));
+            if (statusEl) {
+              statusEl.textContent = '自動保存済み';
+              statusEl.className = 'text-[11px] text-emerald-400 font-semibold shrink-0 ml-2';
+            }
+          } catch (e) {
+            if (statusEl) statusEl.textContent = '保存エラー';
+          }
+        }, 250);
+      }
+
+      function reset() {
+        localStorage.removeItem(SHEET_CONFIG.storageKey);
+        state = createDefaultState();
+      }
+
+      return {
+        get: () => state,
+        save,
+        reset
+      };
+    })();
+
+    /**
+     * =========================================================================
+     * 3. PREVIEW UI CONTROLLER (画面のDOM構築・ドラッグ操作・モーダル)
+     * =========================================================================
+     */
+    const PreviewUI = (function () {
+      const PREVIEW_W = 794;
+      const PREVIEW_H = 1123;
+      const STAGE_PREVIEW_W = 738;
+      const STAGE_PREVIEW_H = 408;
+
+      let activeTokenId = null;
+      let currentScale = 1;
+      let modalCallback = null;
+      let toastTimer = null;
+
+      const dom = {
+        viewport: document.getElementById('sheet-viewport'),
+        scaler: document.getElementById('sheet-scaler'),
+        stageBox: document.getElementById('stage-box'),
+        tokensLayer: document.getElementById('tokens-layer'),
+        dragGhost: document.getElementById('drag-ghost'),
+        toastBox: document.getElementById('toast-box'),
+        modalOverlay: document.getElementById('modal-overlay'),
+        modalTitle: document.getElementById('modal-title'),
+        modalDesc: document.getElementById('modal-desc'),
+        modalInput: document.getElementById('modal-input'),
+        modalCancel: document.getElementById('modal-cancel'),
+        modalConfirm: document.getElementById('modal-confirm')
+      };
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function showToast(msg) {
+        dom.toastBox.textContent = msg;
+        dom.toastBox.classList.remove('hidden');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => dom.toastBox.classList.add('hidden'), 3200);
+      }
+
+      // 画面幅に応じた縮小フィット
+      function updateSheetScale() {
+        const availableWidth = window.innerWidth - 16;
+        if (availableWidth < PREVIEW_W) {
+          currentScale = availableWidth / PREVIEW_W;
+          dom.scaler.style.transform = `scale(${currentScale})`;
+          dom.scaler.style.margin = '0 0 0 8px';
+          dom.viewport.style.height = `${Math.ceil(PREVIEW_H * currentScale) + 44}px`;
+        } else {
+          currentScale = 1;
+          dom.scaler.style.transform = 'none';
+          dom.scaler.style.margin = '0 auto';
+          dom.viewport.style.height = 'auto';
+        }
+      }
+
+      // 会場タイトルの反映
+      function applyVenueHeaders() {
+        document.getElementById('ui-badge-title').textContent = SHEET_CONFIG.venueBadge;
+        document.getElementById('sheet-venue-sub').textContent = SHEET_CONFIG.venueSubTitle;
+        document.getElementById('sheet-venue-main').textContent = SHEET_CONFIG.venueMainTitle;
+      }
+
+      // 常設機材ボックス＆フロアモニターの自動生成
+      function buildGearBoxes() {
+        const gearLayer = document.getElementById('gear-boxes-layer');
+        gearLayer.innerHTML = '';
+
+        SHEET_CONFIG.gearBoxes.forEach(box => {
+          const el = document.createElement('div');
+          el.id = `gear-box-${box.id}`;
+          el.className = 'gear-box';
+          el.style.left = `${box.x}px`;
+          el.style.top = `${box.y}px`;
+          el.style.width = `${box.w}px`;
+          el.style.height = `${box.h}px`;
+
+          let optionsHtml = '';
+          if (box.layout === 'horizontal') {
+            const parts = box.options.map(opt =>
+              `<span class="circle-option" data-group="${box.id}" data-val="${escapeHtml(opt.label)}">${escapeHtml(opt.label)}<span class="circle-ring"></span></span>`
+            );
+            optionsHtml = `
+              <div style="height: 24px; line-height: 24px; margin-top: 9px; font-size: ${box.fontSize}px;">
+                ${parts.join('<span style="font-size: 9.5px; color: #525252; font-weight: 700; margin: 0 1px;">or</span>')}
+              </div>
+            `;
+          } else {
+            optionsHtml = box.options.map((opt, idx) => {
+              const orDivider = idx > 0
+                ? `<div style="height: 12px; line-height: 12px; font-size: 9.5px; color: #525252; font-weight: 700;">or</div>`
+                : '';
+              return `
+                ${orDivider}
+                <div style="height: 21px; line-height: 21px; font-size: ${box.fontSize}px;">
+                  <span class="circle-option" data-group="${box.id}" data-val="${escapeHtml(opt.label)}">${escapeHtml(opt.label)}<span class="circle-ring"></span></span>
+                </div>
+              `;
+            }).join('');
+          }
+
+          el.innerHTML = `
+            <div style="height: 26px; line-height: 26px; margin-top: ${box.layout === 'vertical' ? '6px' : '11px'}; font-size: 18px; font-weight: 900;">
+              ${escapeHtml(box.title)}
+            </div>
+            ${optionsHtml}
+          `;
+          gearLayer.appendChild(el);
+        });
+
+        // 選択クリックイベント（構築時に1回だけ登録）
+        gearLayer.querySelectorAll('.circle-option').forEach(opt => {
+          opt.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const state = Store.get();
+            const group = opt.dataset.group;
+            const val = opt.dataset.val;
+            state.gear[group] = (state.gear[group] === val) ? '' : val;
+            renderGearSelections();
+            Store.save();
+          });
+        });
+
+        // フロアモニターの生成
+        const monLayer = document.getElementById('monitors-layer');
+        monLayer.innerHTML = SHEET_CONFIG.monitorPositionsX.map(mx => `
+          <div style="position: absolute; left: ${mx}px; bottom: 16px; width: 82px; height: 25px;">
+            <svg width="82" height="25" viewBox="0 0 82 25">
+              <rect x="1" y="1" width="80" height="23" fill="#f8fafc" stroke="#111111" stroke-width="2"/>
+              <line x1="1" y1="24" x2="81" y2="1" stroke="#111111" stroke-width="1.6"/>
+            </svg>
+          </div>
+        `).join('');
+      }
+
+      function renderGearSelections() {
+        const state = Store.get();
+        document.querySelectorAll('.circle-option').forEach(opt => {
+          const isSelected = (state.gear[opt.dataset.group] === opt.dataset.val);
+          opt.classList.toggle('is-selected', isSelected);
+        });
+
+        SHEET_CONFIG.gearBoxes.forEach(box => {
+          const boxEl = document.getElementById(`gear-box-${box.id}`);
+          if (!boxEl) return;
+          const selectedVal = state.gear[box.id];
+          const noneOpt = box.options.find(o => o.isNone);
+          const isUnused = noneOpt && (selectedVal === noneOpt.label);
+          boxEl.classList.toggle('is-unused', Boolean(isUnused));
+        });
+      }
+
+      // パレットチップの自動生成＆ドラッグ設定
+      function buildPaletteChips() {
+        const container = document.getElementById('palette-container');
+        container.innerHTML = '';
+
+        SHEET_CONFIG.palette.forEach(item => {
+          const chip = document.createElement('div');
+          chip.className = 'palette-chip px-3 py-1 rounded-full text-xs font-extrabold border-2 shadow-xs shrink-0 inline-flex items-center gap-1.5';
+          applyTokenStyle(chip, item.type);
+
+          const iconSvg = ICON_REGISTRY[item.iconType]?.svg || ICON_REGISTRY.mic.svg;
+          chip.innerHTML = `${iconSvg}<span>${escapeHtml(item.chipText)}</span>`;
+
+          let isDragging = false;
+          let hasMoved = false;
+          let startX = 0, startY = 0;
+
+          chip.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            isDragging = true;
+            hasMoved = false;
+            chip.setPointerCapture(e.pointerId);
+            startX = e.clientX;
+            startY = e.clientY;
+
+            applyTokenStyle(dom.dragGhost, item.type);
+            dom.dragGhost.innerHTML = `${iconSvg}<span>${escapeHtml(item.defaultLabel)}</span>`;
+            dom.dragGhost.style.left = `${e.clientX}px`;
+            dom.dragGhost.style.top = `${e.clientY}px`;
+          });
+
+          chip.addEventListener('pointermove', (e) => {
+            if (!isDragging) return;
+            if (Math.abs(e.clientX - startX) > 5 || Math.abs(e.clientY - startY) > 5) {
+              hasMoved = true;
+              dom.dragGhost.style.display = 'inline-flex';
+            }
+            dom.dragGhost.style.left = `${e.clientX}px`;
+            dom.dragGhost.style.top = `${e.clientY}px`;
+          });
+
+          chip.addEventListener('pointerup', (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            chip.releasePointerCapture(e.pointerId);
+            dom.dragGhost.style.display = 'none';
+
+            if (!hasMoved) {
+              const offset = ((Store.get().tokens.length % 5) - 2) * 0.025;
+              addToken(item, 0.5 + offset, 0.66 + offset);
+              showToast(`「${item.defaultLabel}」をステージ中央に追加しました`);
+              return;
+            }
+
+            const rect = dom.stageBox.getBoundingClientRect();
+            if (
+              e.clientX >= rect.left &&
+              e.clientX <= rect.right &&
+              e.clientY >= rect.top &&
+              e.clientY <= rect.bottom
+            ) {
+              const dropXPct = (e.clientX - rect.left) / rect.width;
+              const dropYPct = (e.clientY - rect.top) / rect.height;
+              addToken(item, dropXPct, dropYPct);
+            }
+          });
+
+          container.appendChild(chip);
+        });
+      }
+
+      // セットリスト2列テーブルの生成
+      function buildSetlistColumns() {
+        const state = Store.get();
+        const leftCol = document.getElementById('setlist-col-left');
+        const rightCol = document.getElementById('setlist-col-right');
+        leftCol.innerHTML = '';
+        rightCol.innerHTML = '';
+
+        const total = SHEET_CONFIG.songCount;
+        const perCol = Math.ceil(total / 2);
+        const baseRowH = Math.floor(378 / perCol);
+
+        for (let i = 0; i < total; i++) {
+          const localIdx = i % perCol;
+          const isLastRow = (localIdx === perCol - 1);
+          const rowH = isLastRow ? (378 - baseRowH * (perCol - 1)) : baseRowH;
+          const lineH = rowH - (isLastRow ? 0 : 2);
+
+          const row = document.createElement('div');
+          row.style.position = 'relative';
+          row.style.width = '100%';
+          row.style.height = `${rowH}px`;
+          if (!isLastRow) {
+            row.style.borderBottom = '1.5px solid #111111';
+          }
+
+          row.innerHTML = `
+            <div style="position: absolute; left: 0; top: 0; width: 32px; height: ${lineH}px; line-height: ${lineH}px; text-align: center; font-size: 13px; font-weight: 900; border-right: 1px solid #d4d4d4; background-color: #fafafa; user-select: none;">
+              ${i + 1}.
+            </div>
+            <div style="position: absolute; left: 32px; top: 0; width: 185px; height: ${lineH}px; border-right: 1px solid #a3a3a3;">
+              <input type="text" data-set-idx="${i}" data-set-field="title"
+                class="sheet-input"
+                style="width: 185px; height: ${lineH}px; line-height: ${lineH}px; padding: 0 7px; font-size: 12.5px; font-weight: 700;"
+                placeholder="${i === 0 ? '1曲目タイトル' : ''}"
+                value="${escapeHtml(state.setlist[i]?.title || '')}">
+            </div>
+            <div style="position: absolute; left: 217px; top: 0; right: 0; height: ${lineH}px;">
+              <input type="text" data-set-idx="${i}" data-set-field="light"
+                class="sheet-input"
+                style="width: 100%; height: ${lineH}px; line-height: ${lineH}px; padding: 0 6px; font-size: 11.5px; font-weight: 500; color: #1f2937;"
+                placeholder="${i === 0 ? '赤・激しめ' : ''}"
+                value="${escapeHtml(state.setlist[i]?.light || '')}">
+            </div>
+          `;
+
+          if (i < perCol) {
+            leftCol.appendChild(row);
+          } else {
+            rightCol.appendChild(row);
+          }
+        }
+
+        document.querySelectorAll('#setlist-col-left input, #setlist-col-right input').forEach(inp => {
+          inp.addEventListener('input', (e) => {
+            const idx = Number(e.target.dataset.setIdx);
+            const field = e.target.dataset.setField;
+            Store.get().setlist[idx][field] = e.target.value;
+            Store.save();
+          });
+        });
+      }
+
+      // テキスト入力欄のイベントバインド（1回だけ登録）
+      function bindTextInputsOnce() {
+        const fieldMap = [
+          ['field-band-name', 'bandName'],
+          ['field-order', 'order'],
+          ['field-duration', 'duration'],
+          ['field-gear-request', 'gearRequest'],
+          ['field-notes', 'notes']
+        ];
+        fieldMap.forEach(([domId, stateKey]) => {
+          const el = document.getElementById(domId);
+          el.addEventListener('input', (e) => {
+            Store.get()[stateKey] = e.target.value;
+            Store.save();
+          });
+        });
+      }
+
+      // 現在のStateを全フォームへ反映
+      function syncAllInputsFromState() {
+        const state = Store.get();
+        document.getElementById('field-band-name').value = state.bandName;
+        document.getElementById('field-order').value = state.order;
+        document.getElementById('field-duration').value = state.duration;
+        document.getElementById('field-gear-request').value = state.gearRequest;
+        document.getElementById('field-notes').value = state.notes;
+        renderGearSelections();
+        buildSetlistColumns();
+        renderTokens();
+      }
+
+      // ステージ上のドロップブロック描画
+      function renderTokens() {
+        const state = Store.get();
+        dom.tokensLayer.innerHTML = '';
+
+        state.tokens.forEach(tok => {
+          const def = getPaletteDef(tok.type);
+          const iconSvg = ICON_REGISTRY[def.iconType]?.svg || ICON_REGISTRY.mic.svg;
+          const el = document.createElement('div');
+          el.className = `stage-token ${tok.id === activeTokenId ? 'is-active' : ''} pointer-events-auto`;
+          applyTokenStyle(el, tok.type);
+
+          el.style.left = `${tok.xPct * STAGE_PREVIEW_W}px`;
+          el.style.top = `${tok.yPct * STAGE_PREVIEW_H}px`;
+          el.dataset.id = tok.id;
+          el.innerHTML = `${iconSvg}<span>${escapeHtml(tok.label)}</span>`;
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'token-del-btn';
+          delBtn.textContent = '×';
+          delBtn.title = '削除';
+          delBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+          delBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            removeToken(tok.id);
+          });
+          el.appendChild(delBtn);
+
+          let isDragging = false;
+          let hasMoved = false;
+          let startX = 0, startY = 0;
+          let origXPct = tok.xPct, origYPct = tok.yPct;
+
+          el.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            activeTokenId = tok.id;
+            updateActiveTokenVisuals();
+
+            isDragging = true;
+            hasMoved = false;
+            el.setPointerCapture(e.pointerId);
+            startX = e.clientX;
+            startY = e.clientY;
+            origXPct = tok.xPct;
+            origYPct = tok.yPct;
+          });
+
+          el.addEventListener('pointermove', (e) => {
+            if (!isDragging) return;
+            const dx = (e.clientX - startX) / currentScale;
+            const dy = (e.clientY - startY) / currentScale;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasMoved = true;
+
+            tok.xPct = clamp(origXPct + dx / STAGE_PREVIEW_W, 0.05, 0.95);
+            tok.yPct = clamp(origYPct + dy / STAGE_PREVIEW_H, 0.06, 0.94);
+            el.style.left = `${tok.xPct * STAGE_PREVIEW_W}px`;
+            el.style.top = `${tok.yPct * STAGE_PREVIEW_H}px`;
+          });
+
+          el.addEventListener('pointerup', (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            el.releasePointerCapture(e.pointerId);
+
+            if (!hasMoved) {
+              openRenameModal(tok);
+            } else {
+              tok.xPct = Math.round(tok.xPct * 10000) / 10000;
+              tok.yPct = Math.round(tok.yPct * 10000) / 10000;
+              Store.save();
+            }
+          });
+
+          dom.tokensLayer.appendChild(el);
+        });
+      }
+
+      function updateActiveTokenVisuals() {
+        dom.tokensLayer.querySelectorAll('.stage-token').forEach(node => {
+          node.classList.toggle('is-active', node.dataset.id === activeTokenId);
+        });
+      }
+
+      function addToken(paletteItem, xPct, yPct) {
+        const id = 'tok_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+        const newTok = {
+          id,
+          type: paletteItem.type,
+          label: paletteItem.defaultLabel,
+          xPct: clamp(Math.round(xPct * 10000) / 10000, 0.05, 0.95),
+          yPct: clamp(Math.round(yPct * 10000) / 10000, 0.06, 0.94)
+        };
+        Store.get().tokens.push(newTok);
+        activeTokenId = id;
+        renderTokens();
+        Store.save();
+
+        if (paletteItem.promptOnAdd) {
+          openRenameModal(newTok);
+        }
+      }
+
+      function removeToken(id) {
+        const state = Store.get();
+        state.tokens = state.tokens.filter(t => t.id !== id);
+        if (activeTokenId === id) activeTokenId = null;
+        renderTokens();
+        Store.save();
+      }
+
+      // モーダル制御
+      function openRenameModal(tokenObj) {
+        const def = getPaletteDef(tokenObj.type);
+        dom.modalTitle.textContent = '配置ブロックの文字編集';
+        dom.modalDesc.textContent = 'ステージ上に表示する名前を入力してください（例: Vo, Cho(Gt), Sax, Agt など）';
+        dom.modalInput.style.display = 'block';
+        dom.modalInput.value = (def.promptOnAdd && tokenObj.label === def.defaultLabel) ? '' : tokenObj.label;
+        dom.modalConfirm.textContent = '決定';
+        dom.modalConfirm.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white';
+        dom.modalOverlay.classList.remove('hidden');
+        setTimeout(() => dom.modalInput.focus(), 50);
+
+        modalCallback = () => {
+          const val = dom.modalInput.value.trim();
+          if (val) {
+            tokenObj.label = val;
+            renderTokens();
+            Store.save();
+          }
+        };
+      }
+
+      function openResetConfirmModal() {
+        dom.modalTitle.textContent = '入力内容のリセット';
+        dom.modalDesc.textContent = '入力したバンド名・機材選択・配置ブロック・セットリストをすべて初期状態に戻しますか？';
+        dom.modalInput.style.display = 'none';
+        dom.modalConfirm.textContent = 'リセットする';
+        dom.modalConfirm.className = 'px-4 py-2 rounded-xl text-xs font-bold bg-red-600 hover:bg-red-700 text-white';
+        dom.modalOverlay.classList.remove('hidden');
+
+        modalCallback = () => {
+          Store.reset();
+          activeTokenId = null;
+          syncAllInputsFromState();
+          showToast('シートを初期状態にリセットしました');
+        };
+      }
+
+      function initGlobalEvents() {
+        window.addEventListener('resize', updateSheetScale);
+        window.addEventListener('orientationchange', updateSheetScale);
+
+        document.addEventListener('pointerdown', (e) => {
+          if (!e.target.closest('.stage-token') && activeTokenId !== null) {
+            activeTokenId = null;
+            updateActiveTokenVisuals();
+          }
+        });
+
+        dom.modalCancel.addEventListener('click', () => {
+          dom.modalOverlay.classList.add('hidden');
+          modalCallback = null;
+        });
+
+        dom.modalConfirm.addEventListener('click', () => {
+          if (modalCallback) modalCallback();
+          dom.modalOverlay.classList.add('hidden');
+          modalCallback = null;
+        });
+
+        dom.modalInput.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            dom.modalConfirm.click();
+          }
+        });
+
+        document.getElementById('btn-reset').addEventListener('click', openResetConfirmModal);
+      }
+
+      return {
+        init() {
+          applyVenueHeaders();
+          updateSheetScale();
+          buildGearBoxes();
+          buildPaletteChips();
+          bindTextInputsOnce();
+          syncAllInputsFromState();
+          initGlobalEvents();
+        },
+        showToast
+      };
+    })();
+
+    /**
+     * =========================================================================
+     * 4. CANVAS 2D HIGH-RES EXPORT ENGINE (1588px x 2246px, PNG & A4 PDF)
+     * =========================================================================
+     */
+    const CanvasExporter = (function () {
+      const loadingOverlay = document.getElementById('export-loading');
+      const loadingText = document.getElementById('export-loading-text');
+
+      async function renderSheetToCanvas() {
+        if (document.activeElement && typeof document.activeElement.blur === 'function') {
+          document.activeElement.blur();
+        }
+        if (document.fonts && document.fonts.ready) {
+          await document.fonts.ready;
+        }
+
+        const state = Store.get();
+        const W = 1588;
+        const H = 2246;
+        const M = 56;
+        const CW = W - M * 2; // 1476px
+
+        const canvas = document.createElement('canvas');
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, W, H);
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'miter';
+        ctx.lineCap = 'butt';
+
+        const FONT_JP = '"Noto Sans JP", "Inter", sans-serif';
+        const FONT_EN = '"Inter", "Noto Sans JP", sans-serif';
+
+        // 描画ユーティリティ
+        function strokeRectCrisp(x, y, w, h, lineWidth = 4, strokeStyle = '#111111') {
+          ctx.save();
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = lineWidth;
+          ctx.strokeRect(x, y, w, h);
+          ctx.restore();
+        }
+
+        function drawLine(x1, y1, x2, y2, lineWidth = 4, strokeStyle = '#111111') {
+          ctx.save();
+          ctx.strokeStyle = strokeStyle;
+          ctx.lineWidth = lineWidth;
+          ctx.beginPath();
+          ctx.moveTo(x1, y1);
+          ctx.lineTo(x2, y2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function drawRoundRect(x, y, w, h, r, fill, stroke, lineWidth = 4) {
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect(x, y, w, h, r);
+          if (fill) {
+            ctx.fillStyle = fill;
+            ctx.fill();
+          }
+          if (stroke) {
+            ctx.strokeStyle = stroke;
+            ctx.lineWidth = lineWidth;
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
+
+        function drawSingleLineEllipsis(text, x, cy, maxWidth, font, color = '#000000', align = 'left') {
+          if (!text) return;
+          ctx.save();
+          ctx.font = font;
+          ctx.fillStyle = color;
+          ctx.textAlign = align;
+          ctx.textBaseline = 'middle';
+
+          let str = String(text);
+          if (ctx.measureText(str).width > maxWidth) {
+            while (str.length > 0 && ctx.measureText(str + '…').width > maxWidth) {
+              str = str.slice(0, -1);
+            }
+            str += '…';
+          }
+          ctx.fillText(str, x, cy);
+          ctx.restore();
+        }
+
+        function drawWrappedText(text, x, y, maxWidth, maxHeight, lineHeight, font, color = '#000000', verticalCenter = false) {
+          if (!text) return;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(x, y, maxWidth, maxHeight);
+          ctx.clip();
+
+          ctx.font = font;
+          ctx.fillStyle = color;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+
+          const paragraphs = String(text).split(/\r?\n/);
+          const lines = [];
+
+          for (const para of paragraphs) {
+            if (para === '') {
+              lines.push('');
+              continue;
+            }
+            let currentLine = '';
+            for (const ch of para) {
+              const testLine = currentLine + ch;
+              if (ctx.measureText(testLine).width > maxWidth && currentLine.length > 0) {
+                lines.push(currentLine);
+                currentLine = ch;
+              } else {
+                currentLine = testLine;
+              }
+            }
+            if (currentLine) lines.push(currentLine);
+          }
+
+          const totalTextH = lines.length * lineHeight;
+          const startY = (verticalCenter && totalTextH < maxHeight)
+            ? y + (maxHeight - totalTextH) / 2
+            : y;
+
+          for (let i = 0; i < lines.length; i++) {
+            const cy = startY + i * lineHeight + lineHeight / 2;
+            if (cy - lineHeight / 2 > y + maxHeight) break;
+            ctx.fillText(lines[i], x, cy);
+          }
+          ctx.restore();
+        }
+
+        function drawRedCircle(cx, cy, textWidth, height = 42) {
+          const padX = 16;
+          const w = textWidth + padX * 2;
+          const r = height / 2;
+          ctx.save();
+          ctx.strokeStyle = '#dc2626';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.roundRect(cx - w / 2, cy - height / 2, w, height, r);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        function drawVectorIcon(iconType, cx, cy, size, color) {
+          const iconDef = ICON_REGISTRY[iconType] || ICON_REGISTRY.mic;
+          ctx.save();
+          ctx.fillStyle = color;
+          ctx.strokeStyle = color;
+          const s = size / 24;
+          ctx.translate(cx - size / 2, cy - size / 2);
+          ctx.scale(s, s);
+          iconDef.drawCanvas(ctx);
+          ctx.restore();
+        }
+
+        // ---------------------------------------------------------------------
+        // SECTION 1: HEADER AREA
+        // ---------------------------------------------------------------------
+        const headerY = M;
+        const bandLineY = headerY + 108;
+        drawLine(M, bandLineY, M + 488, bandLineY, 4);
+        drawSingleLineEllipsis('バンド名', M, headerY + 78, 120, `900 26px ${FONT_JP}`, '#111111', 'left');
+        drawSingleLineEllipsis(state.bandName, M + 114, headerY + 78, 370, `900 30px ${FONT_JP}`, '#000000', 'left');
+
+        drawSingleLineEllipsis(SHEET_CONFIG.venueSubTitle, W / 2, headerY + 22, 460, `900 22px ${FONT_JP}`, '#111111', 'center');
+        drawSingleLineEllipsis(SHEET_CONFIG.venueMainTitle, W / 2, headerY + 68, 470, `900 46px ${FONT_EN}`, '#000000', 'center');
+
+        const orderX = M + 1000;
+        drawLine(orderX, bandLineY, orderX + 220, bandLineY, 4);
+        drawSingleLineEllipsis('出演順', orderX, headerY + 78, 90, `800 24px ${FONT_JP}`, '#111111', 'left');
+        drawSingleLineEllipsis(state.order, orderX + 150, headerY + 78, 134, `700 26px ${FONT_JP}`, '#000000', 'center');
+
+        const durX = M + 1236;
+        drawLine(durX, bandLineY, M + CW, bandLineY, 4);
+        drawSingleLineEllipsis('持ち時間', durX, headerY + 78, 110, `800 24px ${FONT_JP}`, '#111111', 'left');
+        drawSingleLineEllipsis(state.duration, durX + 172, headerY + 78, 130, `700 26px ${FONT_JP}`, '#000000', 'center');
+
+        // ---------------------------------------------------------------------
+        // SECTION 2: STAGE DIAGRAM BOX (SHEET_CONFIG.gearBoxes から自動描画)
+        // ---------------------------------------------------------------------
+        const stageX = M;
+        const stageY = 192;
+        const stageW = CW;
+        const stageH = 816;
+
+        strokeRectCrisp(stageX, stageY, stageW, stageH, 4.5, '#111111');
+
+        const instrY = stageY + 38;
+        ctx.save();
+        ctx.font = `800 22px ${FONT_JP}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        const p1 = '使用機材に';
+        const p2 = '○';
+        const p3 = 'をつけてください。要望（機材の移動・追加など）があれば記入してください。';
+        let curX = stageX + 20;
+        ctx.fillStyle = '#111111';
+        ctx.fillText(p1, curX, instrY);
+        curX += ctx.measureText(p1).width;
+
+        ctx.fillStyle = '#dc2626';
+        ctx.font = `900 23px ${FONT_JP}`;
+        ctx.fillText(p2, curX, instrY);
+        curX += ctx.measureText(p2).width;
+
+        ctx.fillStyle = '#111111';
+        ctx.font = `800 22px ${FONT_JP}`;
+        ctx.fillText(p3, curX, instrY);
+        ctx.restore();
+
+        const reqX1 = stageX + 986;
+        const reqX2 = stageX + stageW - 20;
+        drawLine(reqX1, stageY + 62, reqX2, stageY + 62, 3, '#111111');
+        drawSingleLineEllipsis(state.gearRequest, reqX1 + 8, instrY, reqX2 - reqX1 - 16, `600 23px ${FONT_JP}`, '#000000', 'left');
+
+        drawSingleLineEllipsis('下手 (L)', stageX + 24, stageY + 88, 120, `800 20px ${FONT_JP}`, '#9ca3af', 'left');
+        drawSingleLineEllipsis('上手 (R)', stageX + stageW - 24, stageY + 88, 120, `800 20px ${FONT_JP}`, '#9ca3af', 'right');
+
+       // 常設機材ボックス自動描画（文字幅を測って赤枠を描画）
+        SHEET_CONFIG.gearBoxes.forEach(box => {
+          const bx = stageX + box.x * 2;
+          const by = stageY + box.y * 2;
+          const bw = box.w * 2;
+          const bh = box.h * 2;
+          const cx = bx + bw / 2;
+
+          const selectedVal = state.gear[box.id];
+          const noneOpt = box.options.find(o => o.isNone);
+          const isUnused = noneOpt && (selectedVal === noneOpt.label);
+
+          drawRoundRect(bx, by, bw, bh, 0, isUnused ? '#e5e7eb' : '#fafafa', isUnused ? '#737373' : '#111111', 4);
+          const textColor = isUnused ? '#525252' : '#111111';
+          const optFont = `700 ${box.fontSize * 2}px ${FONT_JP}`;
+
+          if (box.layout === 'horizontal') {
+            drawSingleLineEllipsis(box.title, cx, by + 48, bw - 24, `900 36px ${FONT_EN}`, textColor, 'center');
+            const optY = by + 122;
+
+            ctx.save();
+            ctx.font = optFont;
+            const orW = 28;
+            const textWidths = box.options.map(o => ctx.measureText(o.label).width);
+            const itemWidths = textWidths.map(tw => tw + 24);
+            const totalW = itemWidths.reduce((a, b) => a + b, 0) + orW * (box.options.length - 1);
+            let cursorX = cx - totalW / 2;
+            ctx.restore();
+
+            box.options.forEach((opt, idx) => {
+              if (idx > 0) {
+                drawSingleLineEllipsis('or', cursorX + orW / 2, optY, orW, `700 19px ${FONT_EN}`, '#525252', 'center');
+                cursorX += orW;
+              }
+              const itemCx = cursorX + itemWidths[idx] / 2;
+              drawSingleLineEllipsis(opt.label, itemCx, optY, itemWidths[idx], optFont, textColor, 'center');
+              if (selectedVal === opt.label) {
+                drawRedCircle(itemCx, optY, textWidths[idx], 42);
+              }
+              cursorX += itemWidths[idx];
+            });
+          } else {
+            drawSingleLineEllipsis(box.title, cx, by + 40, bw - 24, `900 36px ${FONT_EN}`, textColor, 'center');
+            const startY = by + 96;
+            const stepY = 60;
+
+            box.options.forEach((opt, idx) => {
+              const optY = startY + idx * stepY;
+              if (idx > 0) {
+                drawSingleLineEllipsis('or', cx, optY - stepY / 2, 60, `700 19px ${FONT_EN}`, '#525252', 'center');
+              }
+              ctx.save();
+              ctx.font = optFont;
+              const tw = ctx.measureText(opt.label).width;
+              ctx.restore();
+
+              drawSingleLineEllipsis(opt.label, cx, optY, bw - 20, optFont, textColor, 'center');
+              if (selectedVal === opt.label) {
+                drawRedCircle(cx, optY, tw, 40);
+              }
+            });
+          }
+        });
+
+        // フロアモニター自動描画
+        const monY = stageY + stageH - 82;
+        SHEET_CONFIG.monitorPositionsX.forEach(mxRel => {
+          const mx = stageX + mxRel * 2;
+          drawRoundRect(mx, monY, 164, 50, 0, '#f8fafc', '#111111', 4);
+          drawLine(mx, monY + 50, mx + 164, monY, 3.2, '#111111');
+        });
+
+        drawSingleLineEllipsis('▲ 客席側 (FRONT)', stageX + stageW - 20, stageY + stageH - 16, 240, `800 18px ${FONT_JP}`, '#9ca3af', 'right');
+
+        // 配置済みブロック描画
+        for (const tok of state.tokens) {
+          const def = getPaletteDef(tok.type);
+          const tcx = stageX + tok.xPct * stageW;
+          const tcy = stageY + tok.yPct * stageH;
+          const labelStr = String(tok.label || '');
+
+          ctx.save();
+          ctx.font = `800 25px ${FONT_JP}`;
+          const textW = ctx.measureText(labelStr).width;
+          const iconSize = 26;
+          const gap = 8;
+          const padX = 22;
+          const pillW = padX * 2 + iconSize + gap + textW;
+          const pillH = 56;
+          const pillX = tcx - pillW / 2;
+          const pillY = tcy - pillH / 2;
+
+          drawRoundRect(pillX, pillY, pillW, pillH, pillH / 2, def.bg, def.border, 4);
+          drawVectorIcon(def.iconType, pillX + padX + iconSize / 2, tcy, iconSize, def.fg);
+
+          ctx.fillStyle = def.fg;
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(labelStr, pillX + padX + iconSize + gap, tcy + 1);
+          ctx.restore();
+        }
+
+        // ---------------------------------------------------------------------
+        // SECTION 3: MIDDLE AREA (マイク凡例 & 備考欄)
+        // ---------------------------------------------------------------------
+        const midY = 1028;
+        const midH = 304;
+
+        drawSingleLineEllipsis('マイクを希望の位置にご記入下さい。', M, midY + 22, 620, `900 25px ${FONT_JP}`, '#111111', 'left');
+
+        const legBoxY = midY + 56;
+        const legBoxW = 628;
+        const legBoxH = 184;
+        drawRoundRect(M, legBoxY, legBoxW, legBoxH, 12, '#fafafa', '#d4d4d4', 3);
+
+        const voCircleCx = M + 82;
+        const voCircleCy = legBoxY + legBoxH / 2;
+        drawRoundRect(voCircleCx - 42, voCircleCy - 42, 84, 84, 42, '#fee2e2', '#991b1b', 4);
+        drawVectorIcon('mic', voCircleCx, voCircleCy, 40, '#991b1b');
+        drawSingleLineEllipsis('Vo', M + 140, legBoxY + 68, 150, `900 32px ${FONT_EN}`, '#991b1b', 'left');
+        drawSingleLineEllipsis('ボーカル', M + 140, legBoxY + 114, 150, `700 22px ${FONT_JP}`, '#404040', 'left');
+
+        drawLine(M + 312, legBoxY + 32, M + 312, legBoxY + legBoxH - 32, 2, '#d4d4d4');
+
+        const choCircleCx = M + 386;
+        const choCircleCy = legBoxY + legBoxH / 2;
+        drawRoundRect(choCircleCx - 42, choCircleCy - 42, 84, 84, 42, '#dbeafe', '#1e40af', 4);
+        drawVectorIcon('mic', choCircleCx, choCircleCy, 40, '#1e40af');
+        drawSingleLineEllipsis('Cho', M + 444, legBoxY + 68, 160, `900 32px ${FONT_EN}`, '#1e40af', 'left');
+        drawSingleLineEllipsis('コーラス', M + 444, legBoxY + 114, 160, `700 22px ${FONT_JP}`, '#404040', 'left');
+
+        drawWrappedText(
+          '※上部のパレットからステージ図へブロックを配置し、タップで位置や名前を調整できます。',
+          M,
+          legBoxY + legBoxH + 12,
+          legBoxW,
+          52,
+          26,
+          `500 20px ${FONT_JP}`,
+          '#525252'
+        );
+
+        const noteX = M + 656;
+        const noteW = CW - 656;
+        strokeRectCrisp(noteX, midY, noteW, midH, 4.5, '#111111');
+
+        ctx.fillStyle = '#f5f5f5';
+        ctx.fillRect(noteX + 2, midY + 2, noteW - 4, 50);
+        drawLine(noteX, midY + 52, noteX + noteW, midY + 52, 3, '#111111');
+        drawSingleLineEllipsis('持ち込み機材・その他備考', noteX + 20, midY + 26, noteW - 40, `900 24px ${FONT_JP}`, '#111111', 'left');
+
+        drawWrappedText(
+          state.notes,
+          noteX + 18,
+          midY + 64,
+          noteW - 36,
+          midH - 76,
+          38,
+          `500 24px ${FONT_JP}`,
+          '#000000'
+        );
+
+        // ---------------------------------------------------------------------
+        // SECTION 4: BOTTOM SET LIST & LIGHTING TABLE
+        // ---------------------------------------------------------------------
+        const tableY = 1352;
+        const tableH = 838;
+        const colW = CW / 2;
+
+        strokeRectCrisp(M, tableY, CW, tableH, 4.5, '#111111');
+        drawLine(M + colW, tableY, M + colW, tableY + tableH, 4.5, '#111111');
+
+        const headerRowH = 72;
+        const dataAreaH = tableH - headerRowH;
+        const perCol = Math.ceil(SHEET_CONFIG.songCount / 2);
+        const singleRowH = dataAreaH / perCol;
+
+        for (let col = 0; col < 2; col++) {
+          const cx0 = M + col * colW;
+          const numColW = 64;
+          const titleColW = 370;
+          const lightColW = colW - numColW - titleColW;
+
+          ctx.fillStyle = '#f5f5f5';
+          ctx.fillRect(cx0 + 2, tableY + 2, colW - 4, headerRowH - 2);
+          drawLine(cx0, tableY + headerRowH, cx0 + colW, tableY + headerRowH, 3.5, '#111111');
+          drawLine(cx0 + numColW + titleColW, tableY, cx0 + numColW + titleColW, tableY + headerRowH, 2.5, '#a3a3a3');
+
+          drawSingleLineEllipsis('SET LIST', cx0 + 20, tableY + headerRowH / 2, 380, `900 30px ${FONT_EN}`, '#111111', 'left');
+
+          const lightHeaderCx = cx0 + numColW + titleColW + lightColW / 2;
+          drawSingleLineEllipsis('照明の希望', lightHeaderCx, tableY + 24, lightColW - 16, `900 22px ${FONT_JP}`, '#111111', 'center');
+          drawSingleLineEllipsis('（色・速さなどあれば）', lightHeaderCx, tableY + 51, lightColW - 12, `600 18px ${FONT_JP}`, '#404040', 'center');
+
+          for (let r = 0; r < perCol; r++) {
+            const songIdx = col * perCol + r;
+            if (songIdx >= SHEET_CONFIG.songCount) break;
+            const ry = tableY + headerRowH + r * singleRowH;
+
+            ctx.fillStyle = '#fafafa';
+            ctx.fillRect(cx0 + 2, ry + 1, numColW - 2, singleRowH - 2);
+
+            drawLine(cx0 + numColW, ry, cx0 + numColW, ry + singleRowH, 2.5, '#d4d4d4');
+            drawLine(cx0 + numColW + titleColW, ry, cx0 + numColW + titleColW, ry + singleRowH, 2.5, '#a3a3a3');
+
+            if (r < perCol - 1) {
+              drawLine(cx0, ry + singleRowH, cx0 + colW, ry + singleRowH, 3, '#111111');
+            }
+
+            drawSingleLineEllipsis(`${songIdx + 1}.`, cx0 + numColW / 2, ry + singleRowH / 2, numColW - 8, `900 26px ${FONT_EN}`, '#111111', 'center');
+
+            const songTitle = state.setlist[songIdx]?.title || '';
+            drawSingleLineEllipsis(songTitle, cx0 + numColW + 14, ry + singleRowH / 2, titleColW - 28, `700 25px ${FONT_JP}`, '#000000', 'left');
+
+            const songLight = state.setlist[songIdx]?.light || '';
+            drawWrappedText(
+              songLight,
+              cx0 + numColW + titleColW + 12,
+              ry + 12,
+              lightColW - 24,
+              singleRowH - 24,
+              36,
+              `500 22px ${FONT_JP}`,
+              '#1f2937',
+              true
+            );
+          }
+        }
+
+        return canvas;
+      }
+
+      function getSanitizedBaseFilename() {
+        const venuePrefix = SHEET_CONFIG.venueMainTitle.replace(/[\\/:*?"<>|\s!]+/g, '_').replace(/^_+|_+$/g, '');
+        const rawBand = (Store.get().bandName || '').trim();
+        if (!rawBand) return `${venuePrefix}_セッティング図`;
+        const safeBand = rawBand.replace(/[\\/:*?"<>|\s]+/g, '_');
+        return `${venuePrefix}_セッティング図_${safeBand}`;
+      }
+
+      function triggerDataUrlDownload(dataUrl, filename) {
+        const link = document.createElement('a');
+        link.href = dataUrl;
+        link.download = filename;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        setTimeout(() => document.body.removeChild(link), 1500);
+      }
+
+      function initExportButtons() {
+        document.getElementById('btn-export-png').addEventListener('click', async () => {
+          loadingText.textContent = 'PNG画像を書き出し中...';
+          loadingOverlay.classList.remove('hidden');
+          try {
+            const canvas = await renderSheetToCanvas();
+            triggerDataUrlDownload(canvas.toDataURL('image/png'), `${getSanitizedBaseFilename()}.png`);
+            PreviewUI.showToast('PNG画像をダウンロードしました！');
+          } catch (err) {
+            console.error('PNG Export Error:', err);
+            PreviewUI.showToast('PNG書き出し中にエラーが発生しました');
+          } finally {
+            loadingOverlay.classList.add('hidden');
+          }
+        });
+
+        document.getElementById('btn-export-pdf').addEventListener('click', async () => {
+          loadingText.textContent = 'A4 PDFを書き出し中...';
+          loadingOverlay.classList.remove('hidden');
+          try {
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+              throw new Error('jsPDF library is not loaded');
+            }
+            const canvas = await renderSheetToCanvas();
+            const doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            doc.addImage(canvas.toDataURL('image/png'), 'PNG', 0, 0, 210, 297);
+            doc.save(`${getSanitizedBaseFilename()}.pdf`);
+            PreviewUI.showToast('A4 PDFファイルをダウンロードしました！');
+          } catch (err) {
+            console.error('PDF Export Error:', err);
+            PreviewUI.showToast('PDF生成中にエラーが発生しました');
+          } finally {
+            loadingOverlay.classList.add('hidden');
+          }
+        });
+      }
+
+      return { init: initExportButtons };
+    })();
+
+    // =========================================================================
+    // 5. APPLICATION BOOTSTRAP
+    // =========================================================================
+    PreviewUI.init();
+    CanvasExporter.init();
+  </script>
+</body>
+</html>
